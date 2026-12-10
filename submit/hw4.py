@@ -1,9 +1,3 @@
-"""Homework 4 setup and data-loading utilities.
-
-This file currently implements the project setup step. Later homework parts
-can be added below these utilities.
-"""
-
 from pathlib import Path
 
 import cv2
@@ -31,6 +25,11 @@ GAUSSIAN_5X5 = np.outer(
     np.array([1, 4, 6, 4, 1], dtype=np.float64),
 ) / 256.0
 HARRIS_K = 0.04
+
+
+###############################################################################
+# Problem 1 — Setup: load RGB-D images and calibration data
+###############################################################################
 
 
 def load_image_pair(problem_dir: Path, rgb_name: str, depth_name: str):
@@ -69,6 +68,11 @@ def load_problem2():
     return load_image_pair(DATA_DIR / "problem2", "rgbn.png", "depthn.png")
 
 
+###############################################################################
+# Problem 1 — Part 2: convert a depth pixel to a 3D camera-coordinate point
+###############################################################################
+
+
 def depth_to_point(x: int, y: int, depth_value: float) -> np.ndarray | None:
     """Convert one depth pixel to camera-coordinate 3D, or None if unknown."""
     if depth_value == 0:
@@ -77,6 +81,13 @@ def depth_to_point(x: int, y: int, depth_value: float) -> np.ndarray | None:
     z = float(depth_value) / DEPTH_SCALE
     pixel = np.array([float(x), float(y), 1.0], dtype=np.float64)
     return z * np.linalg.solve(CAMERA_MATRIX, pixel)
+
+
+###############################################################################
+# Problem 1 — Part 1: Harris corner detection
+# Grayscale conversion, image derivatives, Gaussian smoothing, Harris response,
+# non-maximum suppression, and selection of the 100 strongest corners.
+###############################################################################
 
 
 def harris_corners(rgb: np.ndarray, max_corners: int = 100):
@@ -134,6 +145,13 @@ def save_corner_overlay(rgb: np.ndarray, corners: np.ndarray, output_path: Path)
         raise IOError(f"Could not write corner overlay: {output_path}")
 
 
+###############################################################################
+# Problem 1 — Part 2: convert selected corners to 3D points
+# Read each corner's depth, discard zero-depth corners, and preserve the pixel
+# coordinate together with its corresponding 3D point.
+###############################################################################
+
+
 def corners_to_3d(corners: np.ndarray, depth: np.ndarray):
     """Attach valid depth and camera-coordinate 3D points to image corners.
 
@@ -162,7 +180,7 @@ def run_corner_3d_stage():
     for index, (rgb, depth) in enumerate(load_problem1(), start=1):
         corners, _ = harris_corners(rgb)
         corners_3d = corners_to_3d(corners, depth)
-        output_path = PROJECT_DIR / "submit" / f"corners3d{index}.npz"
+        output_path = PROJECT_DIR / "submit" / f"corners{index}_3d.npz"
         np.savez_compressed(
             output_path,
             # Pixel coordinates are columns 0:2; 3D points are columns 3:6.
@@ -174,6 +192,11 @@ def run_corner_3d_stage():
             f"view {index}: {len(corners)} corners, "
             f"{len(corners_3d)} with valid depth -> {output_path}"
         )
+
+
+###############################################################################
+# Problem 1 — Part 3: rank transform and corner matching
+###############################################################################
 
 
 def rank_transform(gray: np.ndarray, window_size: int = 5) -> np.ndarray:
@@ -270,7 +293,7 @@ def run_matching_stage():
         )
         suffix = target_index + 1
         np.savez_compressed(
-            PROJECT_DIR / "submit" / f"matches2to{suffix}.npz",
+            PROJECT_DIR / "submit" / f"matches_2_{suffix}.npz",
             matches=matches,
             source_pixels=valid_corners[1][matches[:, 0]] if len(matches) else np.empty((0, 2)),
             target_pixels=valid_corners[target_index][matches[:, 1]] if len(matches) else np.empty((0, 2)),
@@ -278,9 +301,16 @@ def run_matching_stage():
         save_match_visualization(
             views[1][0], valid_corners[1], views[target_index][0],
             valid_corners[target_index], matches,
-            PROJECT_DIR / "submit" / f"matches2to{suffix}.png",
+            PROJECT_DIR / "submit" / f"matches_2_{suffix}.png",
         )
         print(f"image 2 -> image {suffix}: selected {len(matches)} matches")
+
+
+###############################################################################
+# Problem 1 — Part 4: pose estimation
+# Estimate the rigid transform with SVD, then use RANSAC to reject incorrect
+# putative matches between image 2 and images 1 and 3.
+###############################################################################
 
 
 def estimate_rigid_transform(source_points, target_points):
@@ -365,7 +395,7 @@ def run_pose_stage():
     results = {}
     for target_index in (0, 2):
         suffix = target_index + 1
-        match_file = PROJECT_DIR / "submit" / f"matches2to{suffix}.npz"
+        match_file = PROJECT_DIR / "submit" / f"matches_2_{suffix}.npz"
         match_data = np.load(match_file)
         matches = match_data["matches"]
         source_points = valid_3d[1][matches[:, 0]]
@@ -373,7 +403,7 @@ def run_pose_stage():
         R, t, inliers, errors = ransac_pose(
             source_points, target_points, iterations=2000, threshold=0.05, seed=suffix
         )
-        output_file = PROJECT_DIR / "submit" / f"pose2to{suffix}.npz"
+        output_file = PROJECT_DIR / "submit" / f"pose_2_{suffix}.npz"
         np.savez_compressed(
             output_file, R=R, t=t, inliers=inliers, errors=errors,
             threshold=np.array(0.05),
@@ -384,6 +414,11 @@ def run_pose_stage():
             f"mean inlier error={errors[inliers].mean():.6f} m -> {output_file}"
         )
     return results
+
+
+###############################################################################
+# Problem 1 — Part 5: Finis Coronat Opus (point-cloud fusion)
+###############################################################################
 
 
 def image_to_colored_points(rgb: np.ndarray, depth: np.ndarray):
@@ -418,8 +453,8 @@ def write_colored_ply(output_path: Path, points: np.ndarray, colors: np.ndarray)
 def run_fusion_stage():
     """Fuse all three colored point clouds in image-2 coordinates."""
     views = load_problem1()
-    pose1 = np.load(PROJECT_DIR / "submit" / "pose2to1.npz")
-    pose3 = np.load(PROJECT_DIR / "submit" / "pose2to3.npz")
+    pose1 = np.load(PROJECT_DIR / "submit" / "pose_2_1.npz")
+    pose3 = np.load(PROJECT_DIR / "submit" / "pose_2_3.npz")
 
     all_points = []
     all_colors = []
@@ -435,16 +470,92 @@ def run_fusion_stage():
 
     points = np.vstack(all_points)
     colors = np.vstack(all_colors)
-    output_path = PROJECT_DIR / "submit" / "fused_point_cloud.ply"
+    output_path = PROJECT_DIR / "submit" / "pointcloud.ply"
     write_colored_ply(output_path, points, colors)
     print(f"fused point cloud: {len(points)} points -> {output_path}")
+
+
+###############################################################################
+# Problem 2: normal mapping
+# Convert the depth image to 3D points and estimate surface normals from local
+# 7x7 neighborhoods.
+###############################################################################
+
+
+def depth_image_to_points(depth: np.ndarray):
+    """Convert a depth image to an HxWx3 array; unknown pixels become NaN."""
+    height, width = depth.shape
+    ys, xs = np.indices((height, width), dtype=np.float64)
+    valid = depth != 0
+    pixels = np.stack((xs[valid], ys[valid], np.ones(valid.sum())), axis=0)
+    depths = depth[valid].astype(np.float64) / DEPTH_SCALE
+    points = (np.linalg.solve(CAMERA_MATRIX, pixels) * depths).T
+
+    result = np.full((height, width, 3), np.nan, dtype=np.float64)
+    result[valid] = points
+    return result, valid
+
+
+def estimate_normal(points: np.ndarray):
+    """Estimate a plane normal with SVD, or return None if points are invalid."""
+    if len(points) < 3:
+        return None
+    centroid = points.mean(axis=0)
+    centered = points - centroid
+    if np.linalg.matrix_rank(centered, tol=1e-8) < 2:
+        return None
+
+    _, _, vh = np.linalg.svd(centered, full_matrices=False)
+    normal = vh[-1]
+    norm = np.linalg.norm(normal)
+    if norm == 0:
+        return None
+    normal = normal / norm
+
+    # Plane equation is n dot X + d = 0. Match the assignment's rule by
+    # flipping the normal when the distance coefficient d is negative.
+    plane_constant = -float(normal @ centroid)
+    if plane_constant < 0:
+        normal = -normal
+    return normal
+
+
+def create_normal_map(depth: np.ndarray):
+    """Create an RGB normal map using valid 7x7 depth neighborhoods."""
+    points, valid = depth_image_to_points(depth)
+    height, width = depth.shape
+    normal_map = np.zeros((height, width, 3), dtype=np.uint8)
+    radius = 3
+
+    for y in range(radius, height - radius):
+        for x in range(radius, width - radius):
+            if not valid[y, x]:
+                continue
+            neighborhood = points[y - radius : y + radius + 1, x - radius : x + radius + 1]
+            neighborhood_valid = neighborhood[~np.isnan(neighborhood).any(axis=2)]
+            normal = estimate_normal(neighborhood_valid)
+            if normal is not None:
+                encoded = (normal / (2.0 * np.linalg.norm(normal)) + 0.5) * 255.0
+                normal_map[y, x] = np.clip(encoded, 0, 255).astype(np.uint8)
+    return normal_map
+
+
+def run_normal_mapping_stage():
+    """Compute and save the problem-2 RGB normal map."""
+    _, depth = load_problem2()
+    normal_map_rgb = create_normal_map(depth)
+    output_path = PROJECT_DIR / "submit" / "normalmap.png"
+    # OpenCV writes channels in BGR order, while normal_map_rgb is RGB.
+    if not cv2.imwrite(str(output_path), normal_map_rgb[:, :, ::-1]):
+        raise IOError(f"Could not write normal map: {output_path}")
+    print(f"normal map -> {output_path}")
 
 
 def run_harris_stage():
     """Detect and save the 100 strongest corners for each problem-1 view."""
     for index, (rgb, _) in enumerate(load_problem1(), start=1):
         corners, _ = harris_corners(rgb)
-        output_path = PROJECT_DIR / "submit" / f"harris_corners{index}.png"
+        output_path = PROJECT_DIR / "submit" / f"harris{index}.png"
         save_corner_overlay(rgb, corners, output_path)
         print(f"view {index}: selected {len(corners)} corners -> {output_path}")
 
@@ -487,3 +598,4 @@ if __name__ == "__main__":
     run_matching_stage()
     run_pose_stage()
     run_fusion_stage()
+    run_normal_mapping_stage()

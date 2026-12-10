@@ -39,14 +39,14 @@ For each of the three RGB images:
 - [x] Compute the Harris response at each valid pixel.
 - [x] Apply order-independent 3x3 non-maximum suppression.
 - [x] Keep the 100 strongest corner responses.
-- [x] Save corner-overlay images to `submit/harris_corners1.png`, `harris_corners2.png`, and `harris_corners3.png`.
+- [x] Save corner-overlay images to `submit/harris1.png`, `harris2.png`, and `harris3.png`.
 
 ### 3. Problem 1, Part 2: Corners to 3D points
 
 - [x] For every selected corner, read its depth value.
 - [x] Discard corners whose depth is zero.
 - [x] Convert each remaining pixel `[x, y]` to `[X, Y, Z]` using the depth scale `S = 5000` and `K`.
-- [x] Keep the pixel coordinate and 3D point together in `submit/corners3d1.npz`, `corners3d2.npz`, and `corners3d3.npz`.
+- [x] Keep the pixel coordinate and 3D point together in `submit/corners1_3d.npz`, `corners2_3d.npz`, and `corners3_3d.npz`.
 
 ### 4. Problem 1, Part 3: Corner matching
 
@@ -66,7 +66,7 @@ For each of the three RGB images:
 - [x] Estimate translation.
 - [x] Implement RANSAC for image 2 versus image 1.
 - [x] Implement RANSAC for image 2 versus image 3.
-- [x] Record the resulting `(R1, t1)` and `(R3, t3)` in `pose2to1.npz` and `pose2to3.npz`.
+- [x] Record the resulting `(R1, t1)` and `(R3, t3)` in `pose_2_1.npz` and `pose_2_3.npz`.
 - [x] Save inlier masks and transformation errors for checking.
 
 ### 6. Problem 1, Part 5: Point-cloud fusion
@@ -75,19 +75,19 @@ For each of the three RGB images:
 - [x] Transform image-1 points into image-2 coordinates using `(R1, t1)`.
 - [x] Transform image-3 points into image-2 coordinates using `(R3, t3)`.
 - [x] Leave image-2 points in their original coordinate system.
-- [x] Write all points and RGB colors to `submit/fused_point_cloud.ply`.
+- [x] Write all points and RGB colors to `submit/pointcloud.ply`.
 - [ ] Open the `.ply` file in a point-cloud viewer and verify that the views align.
 
 ### 7. Problem 2: Normal mapping
 
-- [ ] Convert every nonzero-depth pixel in `problem2` into a 3D point.
-- [ ] For each valid point, collect valid 3D points in its 7x7 image neighborhood.
-- [ ] Fit a plane using at least three non-collinear points, preferably with SVD.
-- [ ] Use the plane normal as the point normal.
-- [ ] Apply the assignment's normal-direction sign correction.
-- [ ] Map the normal components to RGB values in `[0, 255]`.
-- [ ] Set zero-depth pixels to `[0, 0, 0]`.
-- [ ] Save the result as an RGB PNG and inspect it visually.
+- [x] Convert every nonzero-depth pixel in `problem2` into a 3D point.
+- [x] For each valid point, collect valid 3D points in its 7x7 image neighborhood.
+- [x] Fit a plane using at least three non-collinear points with SVD.
+- [x] Use the plane normal as the point normal.
+- [x] Apply the assignment's normal-direction sign correction.
+- [x] Map the normal components to RGB values in `[0, 255]`.
+- [x] Set zero-depth pixels to `[0, 0, 0]`.
+- [x] Save the result as the RGB image `submit/normalmap.png`.
 
 ## Expected submission contents
 
