@@ -134,6 +134,312 @@ def save_corner_overlay(rgb: np.ndarray, corners: np.ndarray, output_path: Path)
         raise IOError(f"Could not write corner overlay: {output_path}")
 
 
+def corners_to_3d(corners: np.ndarray, depth: np.ndarray):
+    """Attach valid depth and camera-coordinate 3D points to image corners.
+
+    Returns an array with columns [x, y, depth_value, X, Y, Z].
+    Corners with unknown depth (exactly zero) are discarded.
+    """
+    points = []
+    height, width = depth.shape[:2]
+    for x_value, y_value, _ in corners:
+        x, y = int(round(x_value)), int(round(y_value))
+        if not (0 <= x < width and 0 <= y < height):
+            continue
+
+        depth_value = float(depth[y, x])
+        point = depth_to_point(x, y, depth_value)
+        if point is not None:
+            points.append([x, y, depth_value, *point])
+
+    if not points:
+        return np.empty((0, 6), dtype=np.float64)
+    return np.asarray(points, dtype=np.float64)
+
+
+def run_corner_3d_stage():
+    """Detect corners, convert valid ones to 3D, and save the associations."""
+    for index, (rgb, depth) in enumerate(load_problem1(), start=1):
+        corners, _ = harris_corners(rgb)
+        corners_3d = corners_to_3d(corners, depth)
+        output_path = PROJECT_DIR / "submit" / f"corners3d{index}.npz"
+        np.savez_compressed(
+            output_path,
+            # Pixel coordinates are columns 0:2; 3D points are columns 3:6.
+            pixel_coordinates=corners_3d[:, :2],
+            depth_values=corners_3d[:, 2],
+            points_3d=corners_3d[:, 3:6],
+        )
+        print(
+            f"view {index}: {len(corners)} corners, "
+            f"{len(corners_3d)} with valid depth -> {output_path}"
+        )
+
+
+def rank_transform(gray: np.ndarray, window_size: int = 5) -> np.ndarray:
+    """Compute the rank of each pixel within its window.
+
+    The rank is the number of neighboring intensities strictly smaller than
+    the center intensity. Pixels without a complete window are left as zero.
+    """
+    radius = window_size // 2
+    image = gray.astype(np.float64)
+    result = np.zeros(image.shape, dtype=np.uint8)
+    for y in range(radius, image.shape[0] - radius):
+        for x in range(radius, image.shape[1] - radius):
+            window = image[y - radius : y + radius + 1, x - radius : x + radius + 1]
+            center = image[y, x]
+            result[y, x] = np.count_nonzero(window < center)
+    return result
+
+
+def _valid_patch_corner(corner, shape, radius):
+    x, y = int(corner[0]), int(corner[1])
+    height, width = shape[:2]
+    return radius <= x < width - radius and radius <= y < height - radius
+
+
+def _patch(image: np.ndarray, corner, radius: int):
+    x, y = int(corner[0]), int(corner[1])
+    return image[y - radius : y + radius + 1, x - radius : x + radius + 1]
+
+
+def match_corners(rank_a, corners_a, rank_b, corners_b, top_k=10):
+    """Match every corner in A to its closest corner in B using SAD.
+
+    Returns rows [A corner index, B corner index, SAD distance], sorted by
+    distance, with only the best top_k global matches retained.
+    """
+    radius = 5  # 11x11 matching window
+    valid_a = [i for i, c in enumerate(corners_a) if _valid_patch_corner(c, rank_a.shape, radius)]
+    valid_b = [i for i, c in enumerate(corners_b) if _valid_patch_corner(c, rank_b.shape, radius)]
+    matches = []
+
+    for index_a in valid_a:
+        patch_a = _patch(rank_a, corners_a[index_a], radius).astype(np.int16)
+        best_index_b, best_distance = None, None
+        for index_b in valid_b:
+            patch_b = _patch(rank_b, corners_b[index_b], radius).astype(np.int16)
+            distance = int(np.abs(patch_a - patch_b).sum())
+            if best_distance is None or distance < best_distance:
+                best_index_b, best_distance = index_b, distance
+        if best_index_b is not None:
+            matches.append([index_a, best_index_b, best_distance])
+
+    matches.sort(key=lambda row: row[2])
+    return np.asarray(matches[:top_k], dtype=np.int64)
+
+
+def save_match_visualization(rgb_a, corners_a, rgb_b, corners_b, matches, output_path):
+    """Save two images side by side with matching corners connected."""
+    height = max(rgb_a.shape[0], rgb_b.shape[0])
+    canvas = np.zeros((height, rgb_a.shape[1] + rgb_b.shape[1], 3), dtype=np.uint8)
+    canvas[: rgb_a.shape[0], : rgb_a.shape[1]] = rgb_a
+    canvas[: rgb_b.shape[0], rgb_a.shape[1] :] = rgb_b
+
+    for index_a, index_b, _ in matches:
+        xa, ya = map(int, corners_a[index_a][:2])
+        xb, yb = map(int, corners_b[index_b][:2])
+        point_a = (xa, ya)
+        point_b = (xb + rgb_a.shape[1], yb)
+        cv2.circle(canvas, point_a, 5, (0, 0, 255), 1)
+        cv2.circle(canvas, point_b, 5, (0, 0, 255), 1)
+        cv2.line(canvas, point_a, point_b, (0, 255, 0), 1)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(output_path), canvas)
+
+
+def run_matching_stage():
+    """Match image-2 corners against image 1 and image 3 corners."""
+    views = load_problem1()
+    valid_corners = []
+    rank_images = []
+    for rgb, depth in views:
+        gray = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY)
+        all_corners, _ = harris_corners(rgb)
+        corner_data = corners_to_3d(all_corners, depth)
+        valid_corners.append(corner_data[:, :2])
+        rank_images.append(rank_transform(gray, 5))
+
+    for target_index in (0, 2):
+        matches = match_corners(
+            rank_images[1], valid_corners[1],
+            rank_images[target_index], valid_corners[target_index],
+            top_k=10,
+        )
+        suffix = target_index + 1
+        np.savez_compressed(
+            PROJECT_DIR / "submit" / f"matches2to{suffix}.npz",
+            matches=matches,
+            source_pixels=valid_corners[1][matches[:, 0]] if len(matches) else np.empty((0, 2)),
+            target_pixels=valid_corners[target_index][matches[:, 1]] if len(matches) else np.empty((0, 2)),
+        )
+        save_match_visualization(
+            views[1][0], valid_corners[1], views[target_index][0],
+            valid_corners[target_index], matches,
+            PROJECT_DIR / "submit" / f"matches2to{suffix}.png",
+        )
+        print(f"image 2 -> image {suffix}: selected {len(matches)} matches")
+
+
+def estimate_rigid_transform(source_points, target_points):
+    """Estimate R,t such that source = R @ target + t from 3+ pairs.
+
+    The point order follows the assignment: source points are in image 2 and
+    target points are in image 1 or image 3.
+    """
+    source = np.asarray(source_points, dtype=np.float64)
+    target = np.asarray(target_points, dtype=np.float64)
+    if source.shape != target.shape or source.ndim != 2 or source.shape[1] != 3:
+        raise ValueError("source_points and target_points must both have shape (N, 3)")
+    if len(source) < 3:
+        raise ValueError("At least three point correspondences are required")
+
+    source_center = source.mean(axis=0)
+    target_center = target.mean(axis=0)
+    source_centered = source - source_center
+    target_centered = target - target_center
+
+    # This covariance maps target coordinates to source coordinates.
+    covariance = target_centered.T @ source_centered
+    U, _, Vt = np.linalg.svd(covariance)
+    R = Vt.T @ U.T
+    if np.linalg.det(R) < 0:
+        Vt[-1, :] *= -1
+        R = Vt.T @ U.T
+    t = source_center - R @ target_center
+    return R, t
+
+
+def ransac_pose(source_points, target_points, iterations=1000, threshold=0.05, seed=0):
+    """Robustly estimate source = R @ target + t and return diagnostics."""
+    source = np.asarray(source_points, dtype=np.float64)
+    target = np.asarray(target_points, dtype=np.float64)
+    if len(source) != len(target) or len(source) < 3:
+        raise ValueError("RANSAC needs at least three paired 3D points")
+
+    rng = np.random.default_rng(seed)
+    best = None
+    for _ in range(iterations):
+        sample_indices = rng.choice(len(source), size=3, replace=False)
+        sample_source = source[sample_indices]
+        sample_target = target[sample_indices]
+
+        # Reject collinear or nearly-collinear samples.
+        if np.linalg.norm(np.cross(sample_target[1] - sample_target[0],
+                                   sample_target[2] - sample_target[0])) < 1e-8:
+            continue
+        try:
+            R, t = estimate_rigid_transform(sample_source, sample_target)
+        except np.linalg.LinAlgError:
+            continue
+
+        predicted = (R @ target.T).T + t
+        errors = np.linalg.norm(predicted - source, axis=1)
+        inliers = errors <= threshold
+        score = (int(inliers.sum()), -float(errors[inliers].mean()) if inliers.any() else -np.inf)
+        if best is None or score > best["score"]:
+            best = {"score": score, "inliers": inliers, "errors": errors, "R": R, "t": t}
+
+    if best is None or best["inliers"].sum() < 3:
+        raise RuntimeError("RANSAC could not find three consistent inliers")
+
+    # Refit using every inlier from the best hypothesis.
+    inliers = best["inliers"]
+    R, t = estimate_rigid_transform(source[inliers], target[inliers])
+    predicted = (R @ target.T).T + t
+    errors = np.linalg.norm(predicted - source, axis=1)
+    inliers = errors <= threshold
+    return R, t, inliers, errors
+
+
+def run_pose_stage():
+    """Estimate and save poses transforming views 1 and 3 into view 2."""
+    views = load_problem1()
+    valid_3d = []
+    for rgb, depth in views:
+        all_corners, _ = harris_corners(rgb)
+        valid_3d.append(corners_to_3d(all_corners, depth)[:, 3:6])
+
+    results = {}
+    for target_index in (0, 2):
+        suffix = target_index + 1
+        match_file = PROJECT_DIR / "submit" / f"matches2to{suffix}.npz"
+        match_data = np.load(match_file)
+        matches = match_data["matches"]
+        source_points = valid_3d[1][matches[:, 0]]
+        target_points = valid_3d[target_index][matches[:, 1]]
+        R, t, inliers, errors = ransac_pose(
+            source_points, target_points, iterations=2000, threshold=0.05, seed=suffix
+        )
+        output_file = PROJECT_DIR / "submit" / f"pose2to{suffix}.npz"
+        np.savez_compressed(
+            output_file, R=R, t=t, inliers=inliers, errors=errors,
+            threshold=np.array(0.05),
+        )
+        results[suffix] = (R, t)
+        print(
+            f"image 2 <- image {suffix}: {int(inliers.sum())}/{len(inliers)} inliers, "
+            f"mean inlier error={errors[inliers].mean():.6f} m -> {output_file}"
+        )
+    return results
+
+
+def image_to_colored_points(rgb: np.ndarray, depth: np.ndarray):
+    """Convert every nonzero-depth pixel into a 3D point and RGB color."""
+    ys, xs = np.nonzero(depth != 0)
+    depth_values = depth[ys, xs].astype(np.float64) / DEPTH_SCALE
+    pixels = np.column_stack((xs, ys, np.ones_like(xs))).astype(np.float64)
+    points = (np.linalg.solve(CAMERA_MATRIX, pixels.T) * depth_values).T
+
+    # OpenCV loads BGR; PLY colors are written in RGB order.
+    colors = rgb[ys, xs][:, ::-1].astype(np.uint8)
+    return points, colors
+
+
+def write_colored_ply(output_path: Path, points: np.ndarray, colors: np.ndarray):
+    """Write XYZ points and RGB colors in an ASCII PLY file."""
+    if points.shape != (len(colors), 3):
+        raise ValueError("points and colors must contain matching Nx3 data")
+    with output_path.open("w", encoding="utf-8") as ply:
+        ply.write("ply\nformat ascii 1.0\n")
+        ply.write(f"element vertex {len(points)}\n")
+        ply.write("property float x\nproperty float y\nproperty float z\n")
+        ply.write("property uchar red\nproperty uchar green\nproperty uchar blue\n")
+        ply.write("end_header\n")
+        for point, color in zip(points, colors):
+            ply.write(
+                f"{point[0]:.8f} {point[1]:.8f} {point[2]:.8f} "
+                f"{int(color[0])} {int(color[1])} {int(color[2])}\n"
+            )
+
+
+def run_fusion_stage():
+    """Fuse all three colored point clouds in image-2 coordinates."""
+    views = load_problem1()
+    pose1 = np.load(PROJECT_DIR / "submit" / "pose2to1.npz")
+    pose3 = np.load(PROJECT_DIR / "submit" / "pose2to3.npz")
+
+    all_points = []
+    all_colors = []
+    for index, (rgb, depth) in enumerate(views, start=1):
+        points, colors = image_to_colored_points(rgb, depth)
+        if index == 1:
+            points = (pose1["R"] @ points.T).T + pose1["t"]
+        elif index == 3:
+            points = (pose3["R"] @ points.T).T + pose3["t"]
+        all_points.append(points)
+        all_colors.append(colors)
+        print(f"view {index}: added {len(points)} colored 3D points")
+
+    points = np.vstack(all_points)
+    colors = np.vstack(all_colors)
+    output_path = PROJECT_DIR / "submit" / "fused_point_cloud.ply"
+    write_colored_ply(output_path, points, colors)
+    print(f"fused point cloud: {len(points)} points -> {output_path}")
+
+
 def run_harris_stage():
     """Detect and save the 100 strongest corners for each problem-1 view."""
     for index, (rgb, _) in enumerate(load_problem1(), start=1):
@@ -177,3 +483,7 @@ def print_data_checks():
 if __name__ == "__main__":
     print_data_checks()
     run_harris_stage()
+    run_corner_3d_stage()
+    run_matching_stage()
+    run_pose_stage()
+    run_fusion_stage()

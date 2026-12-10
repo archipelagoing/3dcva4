@@ -43,39 +43,39 @@ For each of the three RGB images:
 
 ### 3. Problem 1, Part 2: Corners to 3D points
 
-- [ ] For every selected corner, read its depth value.
-- [ ] Discard corners whose depth is zero.
-- [ ] Convert each remaining pixel `[x, y]` to `[X, Y, Z]` using the depth scale `S = 5000` and `K`.
-- [ ] Keep the pixel coordinate and 3D point together so they can be matched later.
+- [x] For every selected corner, read its depth value.
+- [x] Discard corners whose depth is zero.
+- [x] Convert each remaining pixel `[x, y]` to `[X, Y, Z]` using the depth scale `S = 5000` and `K`.
+- [x] Keep the pixel coordinate and 3D point together in `submit/corners3d1.npz`, `corners3d2.npz`, and `corners3d3.npz`.
 
 ### 4. Problem 1, Part 3: Corner matching
 
-- [ ] Compute the rank transform in a 5x5 window for each RGB image.
-- [ ] Compare every valid corner in image 2 with every valid corner in image 1.
-- [ ] Use SAD over 11x11 windows of the rank-transformed images.
-- [ ] Select the best image-1 match for each image-2 corner.
-- [ ] Keep the 10 matches with the smallest distances.
-- [ ] Repeat the process between images 2 and 3.
-- [ ] Visualize the selected matches before estimating poses.
+- [x] Compute the rank transform in a 5x5 window for each RGB image.
+- [x] Compare every valid corner in image 2 with every valid corner in image 1.
+- [x] Use SAD over 11x11 windows of the rank-transformed images.
+- [x] Select the best image-1 match for each image-2 corner.
+- [x] Keep the 10 matches with the smallest distances.
+- [x] Repeat the process between images 2 and 3.
+- [x] Visualize the selected matches before estimating poses.
 
 ### 5. Problem 1, Part 4: Pose estimation
 
-- [ ] Implement rigid transformation estimation from three non-collinear 3D correspondences.
-- [ ] Estimate rotation with the assignment's SVD procedure.
-- [ ] Ensure the rotation has determinant `+1`, not `-1`.
-- [ ] Estimate translation.
-- [ ] Implement RANSAC for image 2 versus image 1.
-- [ ] Implement RANSAC for image 2 versus image 3.
-- [ ] Record the resulting `(R1, t1)` and `(R3, t3)`.
-- [ ] Check the inlier count and transformation errors.
+- [x] Implement rigid transformation estimation from three non-collinear 3D correspondences.
+- [x] Estimate rotation with an SVD procedure.
+- [x] Ensure the rotation has determinant `+1`, not `-1`.
+- [x] Estimate translation.
+- [x] Implement RANSAC for image 2 versus image 1.
+- [x] Implement RANSAC for image 2 versus image 3.
+- [x] Record the resulting `(R1, t1)` and `(R3, t3)` in `pose2to1.npz` and `pose2to3.npz`.
+- [x] Save inlier masks and transformation errors for checking.
 
 ### 6. Problem 1, Part 5: Point-cloud fusion
 
-- [ ] Convert every valid-depth pixel in all three images into a colored 3D point.
-- [ ] Transform image-1 points into image-2 coordinates using `(R1, t1)`.
-- [ ] Transform image-3 points into image-2 coordinates using `(R3, t3)`.
-- [ ] Leave image-2 points in their original coordinate system.
-- [ ] Write all points and RGB colors to a `.ply` file.
+- [x] Convert every valid-depth pixel in all three images into a colored 3D point.
+- [x] Transform image-1 points into image-2 coordinates using `(R1, t1)`.
+- [x] Transform image-3 points into image-2 coordinates using `(R3, t3)`.
+- [x] Leave image-2 points in their original coordinate system.
+- [x] Write all points and RGB colors to `submit/fused_point_cloud.ply`.
 - [ ] Open the `.ply` file in a point-cloud viewer and verify that the views align.
 
 ### 7. Problem 2: Normal mapping
