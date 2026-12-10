@@ -93,20 +93,20 @@ For each of the three RGB images:
 
 Place the final files in `submit/`. Unless your course instructor specifies a different naming convention, include:
 
-- [ ] Source code for both problems.
-- [ ] A README or short report explaining how to run the code.
-- [ ] The fused colored point cloud as a `.ply` file.
-- [ ] The normal-map output as an RGB `.png` file.
-- [ ] Any required result images, plots, or match visualizations.
-- [ ] A short report containing parameter choices, RANSAC results, and representative outputs.
-- [ ] Only necessary files; do not include virtual environments, caches, or large temporary files.
+- [x] Source code for both problems.
+- [x] A short report explaining the implementation in `reflection.md`.
+- [x] The fused colored point cloud as a `.ply` file.
+- [x] The normal-map output as an RGB `.png` file.
+- [x] Result images and match visualizations.
+- [x] A short report containing parameter choices, RANSAC results, and representative outputs.
+- [x] Only necessary files; do not include virtual environments, caches, or large temporary files.
 
 ## Final checks before submitting
 
-- [ ] Run the complete pipeline from a clean start.
-- [ ] Confirm that all expected output files are actually inside `submit/`.
-- [ ] Confirm that the `.ply` opens and contains both geometry and colors.
-- [ ] Confirm that the normal map has the correct image dimensions and RGB format.
-- [ ] Confirm that zero-depth pixels were discarded or rendered black as required.
-- [ ] Confirm that the code does not depend on absolute paths from your computer.
+- [x] Run the complete pipeline from a clean start.
+- [x] Confirm that all expected output files are actually inside `submit/`.
+- [x] Confirm that the `.ply` contains geometry and RGB color fields.
+- [x] Confirm that the normal map has the correct image dimensions and RGB format.
+- [x] Confirm that zero-depth pixels were discarded or rendered black as required.
+- [x] Confirm that the code does not depend on absolute paths from your computer.
 - [ ] Check the course submission instructions for required filenames, report format, and packaging rules.

@@ -1,25 +1,23 @@
 # Homework 4 Reflection
 
-## What I did
+For this homework I made a program that takes the three RGB-D images and combines them into one 3D point cloud. I loaded the RGB images and depth maps first and used the camera matrix and depth scale to convert the pixels into 3D points.
 
-For Problem 1, I built a point-cloud fusion pipeline using the three RGB-D images. I first loaded the RGB images and depth maps, checked the image information, and used the camera matrix and depth scale to convert pixels into 3D points.
+For the first part, I found Harris corners in each image. I changed the images to grayscale, calculated the x and y derivatives, smoothed the values, and calculated the Harris response. After non-maximum suppression, I kept the 100 strongest corners from each image. I used `k = 0.04` and the 5x5 Gaussian filter from the assignment.
 
-I implemented Harris corner detection by converting each image to grayscale, calculating the image derivatives, smoothing the derivative products, and computing the Harris response. I used non-maximum suppression and kept the 100 strongest corners.
+I then checked the depth at each corner. Corners with a depth of zero were removed, and the other corners were converted to 3D points. To match the images, I used a 5x5 rank transform and compared the corners using SAD over 11x11 windows. I kept the 10 best matches between image 2 and image 1, and between image 2 and image 3.
 
-Next, I removed corners with missing depth and converted the remaining corners into 3D points. I used a 5x5 rank transform and 11x11 SAD windows to match corners from image 2 with images 1 and 3.
+For the pose estimation, I used SVD and RANSAC. RANSAC used three non-collinear points, 2,000 iterations, and a 0.05 meter inlier threshold. The image 2 to image 1 pose had 9 out of 10 inliers with a mean error of 0.011321 m. The image 2 to image 3 pose also had 9 out of 10 inliers with a mean error of 0.010468 m.
 
-I then estimated the relative camera poses with SVD and RANSAC. The transformations were used to place the points from images 1 and 3 into the coordinate system of image 2. Finally, I combined the three colored point clouds and saved them as a PLY file.
+After getting the poses, I converted every valid depth pixel into a colored 3D point. I transformed the points from images 1 and 3 into the coordinate system of image 2 and left image 2 where it was. The final point cloud had 667,161 colored points and was saved as `pointcloud.ply`.
 
-For Problem 2, I converted the valid depth pixels into 3D points and used the points in each 7x7 neighborhood to fit a plane. I used the plane normal to create an RGB normal map and set pixels with missing depth to black.
+For Problem 2, I used the depth image to create 3D points and fit a plane to the valid points in each 7x7 neighborhood. The normal of the plane was converted into an RGB value to create `normalmap.png`. Pixels with zero depth were set to black. I also used the sign correction from the assignment because a plane normal can point in either direction.
 
-## What I learned
+The other output files include the Harris corner images, the match visualizations, the 3D corner files, and the pose files. Everything is in the `submit` folder. I ran the program with:
 
-I learned how RGB-D images can be used to reconstruct a 3D scene. The RGB image provides color and useful features, while the depth image gives the distance needed to calculate 3D coordinates.
+```bash
+python3.15 submit/hw4.py
+```
 
-I learned that Harris corner detection is based on how much the image changes in different directions around a pixel. I also learned that the rank transform can make matching more useful because it focuses on the ordering of local intensities instead of only using the original pixel values.
+The main thing I learned was how RGB-D images can be used to reconstruct a 3D scene. The RGB images give the colors and features, and the depth images give the distance needed for the 3D points. I also learned how Harris corners and rank transforms help with matching, and how RANSAC helps remove bad matches when estimating the camera poses.
 
-The pose-estimation part helped me understand how matching 3D points can be used to find the rotation and translation between camera views. RANSAC was useful because some of the image matches can be incorrect, so the transformation should be based on the matches that agree with each other.
-
-I also learned how surface normals can be estimated from depth by fitting a plane to nearby 3D points. The normal map shows the direction of the surfaces using RGB colors.
-
-Overall, this assignment helped me connect image processing, feature matching, camera geometry, point clouds, and 3D surface analysis in one project.
+I learned that surface normals can be estimated from depth by fitting a plane to nearby 3D points. Overall, this homework helped me connect image processing, feature matching, camera geometry, point clouds, and surface normals together in one project.

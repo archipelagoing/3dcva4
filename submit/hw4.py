@@ -4,8 +4,7 @@ import cv2
 import numpy as np
 
 
-# Resolve paths relative to the project root so this script can live in
-# submit/ without depending on the directory from which it is launched.
+# Get the project folder so the code works when run from different folders.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_DIR / "hw4_data"
 
@@ -19,7 +18,7 @@ CAMERA_MATRIX = np.array(
 )
 DEPTH_SCALE = 5000.0
 
-# The separable 5x5 Gaussian kernel specified in the assignment.
+# 5x5 Gaussian filter from the assignment.
 GAUSSIAN_5X5 = np.outer(
     np.array([1, 4, 6, 4, 1], dtype=np.float64),
     np.array([1, 4, 6, 4, 1], dtype=np.float64),
@@ -27,9 +26,7 @@ GAUSSIAN_5X5 = np.outer(
 HARRIS_K = 0.04
 
 
-###############################################################################
-# Problem 1 — Setup: load RGB-D images and calibration data
-###############################################################################
+# Setup: load the RGB and depth images and the camera calibration data.
 
 
 def load_image_pair(problem_dir: Path, rgb_name: str, depth_name: str):
@@ -68,9 +65,7 @@ def load_problem2():
     return load_image_pair(DATA_DIR / "problem2", "rgbn.png", "depthn.png")
 
 
-###############################################################################
-# Problem 1 — Part 2: convert a depth pixel to a 3D camera-coordinate point
-###############################################################################
+# Problem 1, Part 2: convert a pixel and its depth value into a 3D point.
 
 
 def depth_to_point(x: int, y: int, depth_value: float) -> np.ndarray | None:
@@ -83,11 +78,8 @@ def depth_to_point(x: int, y: int, depth_value: float) -> np.ndarray | None:
     return z * np.linalg.solve(CAMERA_MATRIX, pixel)
 
 
-###############################################################################
-# Problem 1 — Part 1: Harris corner detection
-# Grayscale conversion, image derivatives, Gaussian smoothing, Harris response,
-# non-maximum suppression, and selection of the 100 strongest corners.
-###############################################################################
+# Problem 1, Part 1: Harris Corner Detection.
+# Find the 100 strongest corners in each RGB image.
 
 
 def harris_corners(rgb: np.ndarray, max_corners: int = 100):
@@ -145,11 +137,8 @@ def save_corner_overlay(rgb: np.ndarray, corners: np.ndarray, output_path: Path)
         raise IOError(f"Could not write corner overlay: {output_path}")
 
 
-###############################################################################
-# Problem 1 — Part 2: convert selected corners to 3D points
-# Read each corner's depth, discard zero-depth corners, and preserve the pixel
-# coordinate together with its corresponding 3D point.
-###############################################################################
+# Problem 1, Part 2: Corners to 3D points.
+# Use the depth image to turn the corners into 3D points.
 
 
 def corners_to_3d(corners: np.ndarray, depth: np.ndarray):
@@ -194,9 +183,8 @@ def run_corner_3d_stage():
         )
 
 
-###############################################################################
-# Problem 1 — Part 3: rank transform and corner matching
-###############################################################################
+# Problem 1, Part 3: Corner Matching.
+# Match image 2 with images 1 and 3 using the rank transform and SAD.
 
 
 def rank_transform(gray: np.ndarray, window_size: int = 5) -> np.ndarray:
@@ -306,11 +294,8 @@ def run_matching_stage():
         print(f"image 2 -> image {suffix}: selected {len(matches)} matches")
 
 
-###############################################################################
-# Problem 1 — Part 4: pose estimation
-# Estimate the rigid transform with SVD, then use RANSAC to reject incorrect
-# putative matches between image 2 and images 1 and 3.
-###############################################################################
+# Problem 1, Part 4: Pose Estimation.
+# Use RANSAC to estimate R and t between the different image views.
 
 
 def estimate_rigid_transform(source_points, target_points):
@@ -416,9 +401,8 @@ def run_pose_stage():
     return results
 
 
-###############################################################################
-# Problem 1 — Part 5: Finis Coronat Opus (point-cloud fusion)
-###############################################################################
+# Problem 1, Part 5: Finis Coronat Opus.
+# Combine the three colored point clouds into one PLY file.
 
 
 def image_to_colored_points(rgb: np.ndarray, depth: np.ndarray):
@@ -475,11 +459,8 @@ def run_fusion_stage():
     print(f"fused point cloud: {len(points)} points -> {output_path}")
 
 
-###############################################################################
-# Problem 2: normal mapping
-# Convert the depth image to 3D points and estimate surface normals from local
-# 7x7 neighborhoods.
-###############################################################################
+# Problem 2: Normal Mapping.
+# Estimate a normal from each valid point's 7x7 neighborhood.
 
 
 def depth_image_to_points(depth: np.ndarray):
